@@ -1,0 +1,51 @@
+services:
+  es2button:
+    build:
+      context: .
+      dockerfile: ./es2button/Dockerfile
+    container_name: es2button
+    group_add:
+      - "46"
+    device_cgroup_rules:
+      - 'c 189:* rmw'
+    environment:
+      - TZ=Europe/Berlin
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+      - ./scripts/on-button.sh:/etc/es2button/entrypoint:ro
+      - ./scripts/button-profile.env:/etc/es2button/button-profile.env:ro
+      - ./scripts/run-loop.sh:/usr/local/bin/run-loop.sh:ro
+      - ./scanlock:/var/scanlock
+      - /volume2/consume-paperless:/scan-output
+    restart: unless-stopped
+
+  scanservjs:
+    build:
+      context: .
+      dockerfile: ./scanservjs/Dockerfile
+    container_name: scanservjs
+    group_add:
+      - "46"
+    device_cgroup_rules:
+      - 'c 189:* rmw'
+    environment:
+      - SYNCTHING_API_KEY=${SYNCTHING_API_KEY}
+      - IMMICH_API_KEY=${IMMICH_API_KEY}
+      - TZ=Europe/Berlin
+    ports:
+      - 8087:8080
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+      - ./scanservjs-config:/etc/scanservjs
+      - "/volume1/Scans:/var/lib/scanservjs/output"
+      - /volume2/consume-paperless:/paperless-consume
+      - ./scripts/scanimage-coordinated.sh:/usr/local/bin/scanimage-coordinated:ro
+      # Schlanke Backend-Liste: spart rund zehn Sekunden je Geraetesuche
+      - ./sane/dll.conf:/etc/sane.d/dll.conf:ro
+      # Geraeteliste ueberdauert auch ein Neuerstellen des Containers.
+      # Ungefaehrlich, weil die Geraete-ID die Seriennummer enthaelt und
+      # nicht die wandernde USB-Nummer — der Zwischenspeicher kann nicht
+      # veralten.
+      - ./sane/devices.json:/var/lib/scanservjs/devices.json
+      - ./scanlock:/var/scanlock
+    restart: unless-stopped
